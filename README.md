@@ -7,7 +7,14 @@ lateral só, no visual escuro com roxo do protótipo aprovado:
   coordenadas, município e PEP, numera por ponto e calcula o km da obra.
 - **Compactar arquivos** — corta/comprime fotos e vídeos das obras e gera ZIPs
   de até 9,5 MB (pastas separadas por cômodo ou tudo junto).
-- **Materiais** e **PG** — aparecem no menu como "Em breve".
+- **Materiais** — a partir da planilha de aderência da obra (aba CONSOLIDADO),
+  gera a requisição de materiais (**programação**, preenchendo a aba ENVIO e o
+  cabeçalho numa cópia do modelo, mantendo as fórmulas e o Banco de Dados; o
+  .D/sucata nunca entra) ou a lista de baixa/estorno (**fechamento**, só os
+  não aderentes, projetado x baixado, depósito SI99/SI19/SI01). Críticos:
+  UC sempre, lista padrão de componentes menores obrigatórios, qualquer ELO
+  e os códigos extras do `criticos.txt` (ao lado do programa).
+- **PG** — aparece no menu como "Em breve".
 
 A lógica de processamento é a mesma dos programas originais (Tkinter); só a
 interface mudou. Cada ferramenta mora no seu módulo, então as próximas entram
@@ -21,8 +28,10 @@ hub/tema.py                 cores e estilo (escuro + roxo)
 hub/widgets.py              card, caixa de log e trabalhador em thread
 hub/pagina_wikiloc.py       tela do Wikiloc
 hub/pagina_compactador.py   tela do Compactador
+hub/pagina_materiais.py     tela de Materiais
 ferramentas/wikiloc.py      lógica original do Wikiloc (sem Tkinter)
 ferramentas/compactador.py  lógica original do Compactador (sem Tkinter)
+ferramentas/materiais.py    lógica de Materiais (programação e fechamento)
 requirements.txt            dependências
 HUB.spec                    receita do PyInstaller (modo pasta)
 gerar_executavel.bat        atalho para gerar o .exe no Windows

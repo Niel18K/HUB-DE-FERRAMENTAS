@@ -1,7 +1,7 @@
 """HUB de Ferramentas — janela única com menu lateral para os programas do Nataniel.
 
-Abas ativas: Wikiloc e Compactar arquivos. Materiais e PG entram depois, já
-aparecem no menu como "Em breve". Rode com:  python main.py
+Abas ativas: Wikiloc, Compactar arquivos e Materiais. PG entra depois, já
+aparece no menu como "Em breve". Rode com:  python main.py
 """
 
 import os
@@ -72,6 +72,7 @@ from PySide6.QtWidgets import (
 
 from hub import tema
 from hub.pagina_compactador import PaginaCompactador
+from hub.pagina_materiais import PaginaMateriais
 from hub.pagina_wikiloc import PaginaWikiloc
 from hub.widgets import cabecalho, card
 
@@ -130,10 +131,7 @@ class JanelaHub(QMainWindow):
         itens = [
             ("🗺️  Wikiloc", PaginaWikiloc(), True),
             ("🗜️  Compactar arquivos", PaginaCompactador(), True),
-            ("🧱  Materiais (em breve)", pagina_em_breve(
-                "Materiais",
-                "Separar materiais críticos e miscelânea e calcular o percentual "
-                "aderente e não aderente da obra."), False),
+            ("🧱  Materiais", PaginaMateriais(), True),
             ("📍  PG (em breve)", pagina_em_breve(
                 "PG",
                 "Coletar as evidências e separar as pastas por PG, o número da "
@@ -161,7 +159,7 @@ class JanelaHub(QMainWindow):
                 botao.setChecked(True)
 
         menu.addStretch(1)
-        rodape = QLabel("Wikiloc + Compactador\nnum programa só")
+        rodape = QLabel("Wikiloc + Compactador\n+ Materiais num programa só")
         rodape.setObjectName("subtituloHub")
         menu.addWidget(rodape)
 
