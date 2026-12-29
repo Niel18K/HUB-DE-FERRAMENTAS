@@ -1,0 +1,27 @@
+name: Gerar executavel Windows
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+
+jobs:
+  build:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Instalar dependencias
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install -r requirements.txt pyinstaller
+      - name: Gerar executavel (pasta, sem CMD)
+        run: pyinstaller --noconfirm HUB.spec
+      - name: Compactar resultado
+        run: Compress-Archive -Path dist/HUB -DestinationPath HUB-windows.zip
+      - uses: actions/upload-artifact@v4
+        with:
+          name: HUB-windows
+          path: HUB-windows.zip
