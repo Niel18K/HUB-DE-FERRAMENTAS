@@ -27,6 +27,15 @@ if sys.platform == "win32":
 
 def aplicar_vacina_windows(pasta_mae):
     if sys.platform != "win32": return
+    # Assinatura declarada: sem isto, em processo 64 bits o ctypes pode
+    # truncar ponteiros e derrubar o programa inteiro (crash nativo).
+    try:
+        _shget = ctypes.windll.shell32.SHGetFileInfoW
+        _shget.argtypes = [wintypes.LPCWSTR, wintypes.DWORD,
+                           ctypes.POINTER(SHFILEINFO), wintypes.UINT, wintypes.UINT]
+        _shget.restype = ctypes.c_size_t
+    except Exception:
+        pass
     SHGFI_DISPLAYNAME = 0x000000200
     teve_correcao = False
 
@@ -70,7 +79,9 @@ LOG_CALLBACK = None  # a interface do HUB registra aqui para receber cada linha 
 try:
     import imageio_ffmpeg
     FFMPEG_BINARY = imageio_ffmpeg.get_ffmpeg_exe()
-except:
+    if not os.path.exists(FFMPEG_BINARY):
+        FFMPEG_BINARY = "ffmpeg"
+except Exception:
     FFMPEG_BINARY = "ffmpeg"
 
 # ================= FUNÇÕES DE APOIO =================

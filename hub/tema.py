@@ -3,12 +3,18 @@ Mesma direção do protótipo aprovado pelo Nataniel."""
 
 ROXO = "#8b5cf6"
 ROXO_ESCURO = "#7c3aed"
+ROXO_CLARO = "#c4b5fd"
 FUNDO = "#121218"
 FUNDO_LATERAL = "#17171f"
 CARD = "#1c1c26"
 BORDA = "#2a2a38"
 TEXTO = "#ececf1"
 TEXTO_FRACO = "#9a9aad"
+# Campos de escrita: fundo mais claro que o card e borda bem visível,
+# para não parecerem "apagados" (feedback do teste no PC).
+CAMPO = "#262633"
+CAMPO_BORDA = "#4a4a63"
+PLACEHOLDER = "#b8b8cc"
 
 QSS = f"""
 QMainWindow, QWidget {{ background: {FUNDO}; color: {TEXTO};
@@ -25,11 +31,22 @@ QPushButton#menu:hover {{ background: #22222e; }}
 QPushButton#menu:checked {{ background: {ROXO}; color: white; font-weight: 700; }}
 QPushButton#menu:disabled {{ color: #5c5c6e; }}
 QFrame#card {{ background: {CARD}; border: 1px solid {BORDA}; border-radius: 12px; }}
-QLineEdit, QTextEdit, QPlainTextEdit, QTableWidget {{
-    background: #14141c; border: 1px solid {BORDA}; border-radius: 8px;
-    padding: 7px 9px; color: {TEXTO}; selection-background-color: {ROXO_ESCURO}; }}
-QLineEdit:focus, QTextEdit:focus {{ border: 1px solid {ROXO}; }}
-QPlainTextEdit#log {{ font-family: Consolas, "Courier New", monospace; font-size: 12px; }}
+QLineEdit, QTextEdit, QPlainTextEdit, QComboBox, QSpinBox {{
+    background: {CAMPO}; border: 1.5px solid {CAMPO_BORDA}; border-radius: 8px;
+    padding: 8px 10px; color: {TEXTO}; selection-background-color: {ROXO_ESCURO};
+    selection-color: white; }}
+QLineEdit:hover, QTextEdit:hover, QPlainTextEdit:hover {{
+    border: 1.5px solid #62627f; }}
+QLineEdit:focus, QTextEdit:focus, QPlainTextEdit:focus, QComboBox:focus {{
+    border: 2px solid {ROXO}; background: #2b2b3d; }}
+QLineEdit:read-only {{ background: #20202c; color: {TEXTO}; }}
+QLineEdit::placeholder, QTextEdit::placeholder {{ color: {PLACEHOLDER}; }}
+QTableWidget {{
+    background: #1a1a26; border: 1.5px solid {CAMPO_BORDA}; border-radius: 8px;
+    padding: 4px; color: {TEXTO}; gridline-color: {BORDA};
+    selection-background-color: {ROXO_ESCURO}; selection-color: white; }}
+QPlainTextEdit#log {{ font-family: Consolas, "Courier New", monospace; font-size: 12px;
+    background: #171722; }}
 QPushButton {{ background: #262633; border: 1px solid {BORDA}; border-radius: 8px;
     padding: 8px 14px; color: {TEXTO}; }}
 QPushButton:hover {{ background: #2e2e3f; }}
@@ -41,10 +58,27 @@ QPushButton#principal:disabled {{ background: #3a3350; color: #a79fc0; }}
 QProgressBar {{ background: #14141c; border: 1px solid {BORDA}; border-radius: 7px;
     height: 14px; text-align: center; color: {TEXTO}; font-size: 11px; }}
 QProgressBar::chunk {{ background: {ROXO}; border-radius: 6px; }}
-QRadioButton, QCheckBox {{ spacing: 8px; padding: 3px 0; }}
-QHeaderView::section {{ background: #22222e; color: {TEXTO_FRACO}; border: none;
-    padding: 6px; font-weight: 700; }}
-QTableWidget {{ gridline-color: {BORDA}; }}
+QRadioButton, QCheckBox {{ spacing: 9px; padding: 4px 0; color: {TEXTO}; }}
+QRadioButton::indicator {{
+    width: 18px; height: 18px; border-radius: 10px;
+    border: 2px solid #8a8aa5; background: #262633; }}
+QRadioButton::indicator:hover {{ border: 2px solid {ROXO_CLARO}; }}
+QRadioButton::indicator:checked {{
+    border: 2px solid {ROXO_CLARO};
+    background: qradialgradient(cx:0.5, cy:0.5, radius:0.5, fx:0.5, fy:0.5,
+        stop:0 {ROXO_CLARO}, stop:0.45 {ROXO}, stop:0.55 #262633, stop:1 #262633); }}
+QRadioButton:checked {{ color: white; font-weight: 700; }}
+QCheckBox::indicator {{
+    width: 18px; height: 18px; border-radius: 5px;
+    border: 2px solid #8a8aa5; background: #262633; }}
+QCheckBox::indicator:hover {{ border: 2px solid {ROXO_CLARO}; }}
+QCheckBox::indicator:checked {{
+    border: 2px solid {ROXO_CLARO}; background: {ROXO}; }}
+QCheckBox:checked {{ color: white; font-weight: 700; }}
+QHeaderView::section {{ background: #262633; color: {TEXTO}; border: none;
+    padding: 7px; font-weight: 700; }}
 QScrollBar:vertical {{ background: transparent; width: 10px; }}
 QScrollBar::handle:vertical {{ background: #333344; border-radius: 5px; }}
+QMessageBox {{ background: {CARD}; }}
+QMessageBox QLabel {{ color: {TEXTO}; }}
 """

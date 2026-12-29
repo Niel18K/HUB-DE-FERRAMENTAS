@@ -5,6 +5,7 @@ ferramentas/compactador.py (limite de 9,5 MB por ZIP, vacina anti-bug do Windows
 
 import os
 
+from PySide6.QtCore import Qt
 from PySide6.QtWidgets import (
     QAbstractItemView,
     QFileDialog,
@@ -169,12 +170,21 @@ class PaginaCompactador(QWidget):
                 compactador.LOG_CALLBACK = None
 
         self.trabalhador = Trabalhador(trabalho)
-        self.trabalhador.log.connect(self.log.acrescentar)
-        self.trabalhador.progresso.connect(lambda pct: self.barra.setValue(int(pct)))
-        self.trabalhador.status.connect(self.lbl_status.setText)
-        self.trabalhador.terminou.connect(self._terminou)
-        self.trabalhador.falhou.connect(self._falhou)
+        # IMPORTANTE (causa do crash no teste): sinais do trabalhador são
+        # emitidos na thread dele. Ligar com lambda faz o Qt executar a lambda
+        # NA thread do trabalhador, tocando widget fora da thread da janela,
+        # o que derruba o processo. Por isso: métodos da página (objeto da
+        # thread da janela) + QueuedConnection explícita em tudo.
+        fila = Qt.QueuedConnection
+        self.trabalhador.log.connect(self.log.acrescentar, fila)
+        self.trabalhador.progresso.connect(self._progresso, fila)
+        self.trabalhador.status.connect(self.lbl_status.setText, fila)
+        self.trabalhador.terminou.connect(self._terminou, fila)
+        self.trabalhador.falhou.connect(self._falhou, fila)
         self.trabalhador.iniciar()
+
+    def _progresso(self, pct):
+        self.barra.setValue(int(pct))
 
     def _terminou(self, resultado):
         self.btn_processar.setEnabled(True)
@@ -188,7 +198,15 @@ class PaginaCompactador(QWidget):
             self.barra.setValue(0)
 
     def _falhou(self, erro):
+        # O programa NÃO fecha: erro visível no log e em janela, botão liberado.
         self.btn_processar.setEnabled(True)
         self.lbl_status.setText("Pronto para trabalhar.")
-        self.log.acrescentar(f"❌ Erro inesperado: {erro}")
-        QMessageBox.critical(self, "Erro", f"O processamento terminou com erro (veja o log).\n\n{erro}")
+        ultima = erro.strip().splitlines()[-1] if erro.strip() else erro
+        self.log.acrescentar(f"❌ Erro inesperado: {ultima}")
+        caixa = QMessageBox(self)
+        caixa.setIcon(QMessageBox.Critical)
+        caixa.setWindowTitle("Erro no processamento")
+        caixa.setText("O processamento parou com erro, mas o programa continua aberto.\n"
+                      "O detalhe completo ficou no log da tela.")
+        caixa.setDetailedText(erro)
+        caixa.exec()

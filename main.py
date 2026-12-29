@@ -56,6 +56,7 @@ def _erro_fatal(tipo, valor, tb):
 sys.excepthook = _erro_fatal
 
 from PySide6.QtCore import Qt
+from PySide6.QtGui import QIcon
 from PySide6.QtWidgets import (
     QApplication,
     QButtonGroup,
@@ -168,10 +169,34 @@ class JanelaHub(QMainWindow):
         layout_corpo.addWidget(self.paginas, 1)
 
 
+def caminho_recurso(nome):
+    """Acha arquivo do projeto rodando pelo .py ou empacotado (PyInstaller)."""
+    base = getattr(sys, "_MEIPASS", os.path.dirname(os.path.abspath(__file__)))
+    return os.path.join(base, nome)
+
+
 def main():
+    # Windows: identidade própria na barra de tarefas, para mostrar o ícone
+    # do HUB (e não agrupar com o Python) mesmo rodando pelo .py.
+    if sys.platform == "win32":
+        try:
+            import ctypes
+
+            ctypes.windll.shell32.SetCurrentProcessExplicitAppUserModelID(
+                "Nataniel.HUBdeFerramentas.1")
+        except Exception:
+            pass
     app = QApplication(sys.argv)
+    app.setApplicationName("HUB de Ferramentas")
+    icone = QIcon(caminho_recurso("icone.ico"))
+    if icone.isNull():
+        icone = QIcon(caminho_recurso("icone.png"))
+    if not icone.isNull():
+        app.setWindowIcon(icone)
     app.setStyleSheet(tema.QSS)
     janela = JanelaHub()
+    if not icone.isNull():
+        janela.setWindowIcon(icone)
     janela.show()
     return app.exec()
 

@@ -73,5 +73,5 @@ pyinstaller --noconfirm --windowed --name HUB main.py
 
 (sem `--onefile`, o PyInstaller já gera no modo pasta.)
 
-Se quiser ícone no .exe, coloque um `icone.ico` nesta pasta e troque
-`icon=None` por `icon="icone.ico"` no `HUB.spec`.
+O HUB já tem logomarca própria (`icone.ico` / `icone.png`), aplicada no
+`.exe`, na janela e na barra de tarefas.

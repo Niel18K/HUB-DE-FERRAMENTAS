@@ -7,7 +7,7 @@ import queue
 import sys
 from datetime import datetime
 
-from PySide6.QtCore import QTimer
+from PySide6.QtCore import Qt, QTimer
 from PySide6.QtWidgets import (
     QCheckBox,
     QFileDialog,
@@ -150,8 +150,8 @@ class PaginaWikiloc(QWidget):
                 sys.stderr = self._stderr_original
 
         self.trabalhador = Trabalhador(trabalho)
-        self.trabalhador.terminou.connect(self._terminou)
-        self.trabalhador.falhou.connect(self._falhou)
+        self.trabalhador.terminou.connect(self._terminou, Qt.QueuedConnection)
+        self.trabalhador.falhou.connect(self._falhou, Qt.QueuedConnection)
         self.trabalhador.iniciar()
 
     def _restaurar_botao(self):
@@ -169,5 +169,12 @@ class PaginaWikiloc(QWidget):
     def _falhou(self, erro):
         self._despejar_fila()
         self._restaurar_botao()
-        self.log.acrescentar(f"❌ Erro inesperado: {erro}")
-        QMessageBox.critical(self, "Erro", f"O processo terminou com erro (veja o log).\n\n{erro}")
+        ultima = erro.strip().splitlines()[-1] if erro.strip() else erro
+        self.log.acrescentar(f"❌ Erro inesperado: {ultima}")
+        caixa = QMessageBox(self)
+        caixa.setIcon(QMessageBox.Critical)
+        caixa.setWindowTitle("Erro no processamento")
+        caixa.setText("O processo parou com erro, mas o programa continua aberto.\n"
+                      "O detalhe completo ficou no log da tela.")
+        caixa.setDetailedText(erro)
+        caixa.exec()

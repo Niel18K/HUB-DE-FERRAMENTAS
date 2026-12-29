@@ -71,12 +71,18 @@ class Trabalhador(QObject):
         self.thread.start()
 
     def _executar(self):
+        # Blindagem: NENHUMA exceção aqui pode derrubar o programa.
+        # O erro completo vai para a página, que mostra no log e em janela.
         try:
             resultado = self._funcao(self)
-        except Exception as e:  # a página mostra o erro; nada some em silêncio
+        except BaseException:  # inclui erros que não são Exception comum
             import traceback
 
-            traceback.print_exc()
-            self.falhou.emit(str(e))
+            detalhe = traceback.format_exc()
+            try:
+                self.log.emit("❌ Erro durante o processamento:\n" + detalhe)
+            except Exception:
+                pass
+            self.falhou.emit(detalhe)
         else:
             self.terminou.emit(resultado)
