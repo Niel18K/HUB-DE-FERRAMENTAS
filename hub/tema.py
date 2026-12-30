@@ -19,16 +19,23 @@ PLACEHOLDER = "#b8b8cc"
 QSS = f"""
 QMainWindow, QWidget {{ background: {FUNDO}; color: {TEXTO};
     font-family: "Segoe UI", "Inter", sans-serif; font-size: 13px; }}
+/* Sem fundo atras das letras: rotulos e radios/checks transparentes,
+   para nao parecer legenda destacada sobre a lateral/cards. */
+QLabel, QRadioButton, QCheckBox {{ background: transparent; }}
 QFrame#lateral {{ background: {FUNDO_LATERAL}; border-right: 1px solid {BORDA}; }}
 QLabel#tituloHub {{ font-size: 20px; font-weight: 700; }}
 QLabel#subtituloHub {{ color: {TEXTO_FRACO}; font-size: 11px; }}
 QLabel#tituloPagina {{ font-size: 20px; font-weight: 700; }}
 QLabel#descricaoPagina {{ color: {TEXTO_FRACO}; }}
 QLabel#tituloCard {{ font-size: 13px; font-weight: 700; }}
-QPushButton#menu {{ text-align: left; padding: 10px 14px; border: none;
-    border-radius: 8px; background: transparent; color: {TEXTO}; font-size: 13px; }}
-QPushButton#menu:hover {{ background: #22222e; }}
-QPushButton#menu:checked {{ background: {ROXO}; color: white; font-weight: 700; }}
+/* Menu: emojis ficam, mas sem bloco de fundo atras do texto. O item
+   selecionado se destaca pela barra roxa a esquerda e pelo texto. */
+QPushButton#menu {{ text-align: left; padding: 10px 14px 10px 11px;
+    border: none; border-left: 3px solid transparent; border-radius: 0;
+    background: transparent; color: {TEXTO}; font-size: 13px; }}
+QPushButton#menu:hover {{ background: transparent; color: white; }}
+QPushButton#menu:checked {{ background: transparent; color: {ROXO_CLARO};
+    font-weight: 700; border-left: 3px solid {ROXO}; }}
 QPushButton#menu:disabled {{ color: #5c5c6e; }}
 QFrame#card {{ background: {CARD}; border: 1px solid {BORDA}; border-radius: 12px; }}
 QLineEdit, QTextEdit, QPlainTextEdit, QComboBox, QSpinBox {{

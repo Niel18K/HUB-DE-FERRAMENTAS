@@ -23,7 +23,11 @@ from PySide6.QtWidgets import (
 )
 
 from ferramentas import materiais
+from hub import configuracoes
 from hub.widgets import CaixaLog, Trabalhador, cabecalho, card
+
+# Campos do cabeçalho que se repetem de obra para obra e são lembrados.
+CAMPOS_LEMBRADOS = ("municipio", "setor", "encarregado", "solicitante")
 
 FILTRO_PLANILHA = "Planilhas do Excel (*.xlsx *.xlsm)"
 
@@ -46,6 +50,10 @@ class PaginaMateriais(QWidget):
         super().__init__()
         self.entrada = None
         self.trabalhador = None
+        self.ultima_saida = ""
+        self.config = configuracoes.carregar()
+        # Arrastar e soltar a planilha de aderência direto na aba.
+        self.setAcceptDrops(True)
 
         layout = QVBoxLayout(self)
         layout.setContentsMargins(24, 20, 24, 20)
@@ -62,7 +70,7 @@ class PaginaMateriais(QWidget):
         linha = QHBoxLayout()
         self.campo_entrada = QLineEdit()
         self.campo_entrada.setReadOnly(True)
-        self.campo_entrada.setPlaceholderText("Selecione a planilha de aderência da obra…")
+        self.campo_entrada.setPlaceholderText("Selecione ou arraste a planilha de aderência da obra…")
         btn_entrada = QPushButton("📄 Selecionar entrada")
         btn_entrada.clicked.connect(self._selecionar_entrada)
         linha.addWidget(self.campo_entrada, 1)
@@ -75,14 +83,15 @@ class PaginaMateriais(QWidget):
 
         # --- modo ---
         frame, dentro = card("2. O que gerar")
+        # Fechamento e o uso principal: vem primeiro e ja marcado.
+        self.radio_fechamento = QRadioButton(
+            "🧾 FECHAMENTO — baixa/estorno (obrigatórios .M/.S/.D e críticos)")
+        self.radio_fechamento.setChecked(True)
         self.radio_programacao = QRadioButton(
             "📋 PROGRAMAÇÃO — requisição de materiais (sem .D)")
-        self.radio_programacao.setChecked(True)
-        self.radio_fechamento = QRadioButton(
-            "🧾 FECHAMENTO — baixa/estorno dos não aderentes")
         self.radio_programacao.toggled.connect(self._modo_mudou)
-        dentro.addWidget(self.radio_programacao)
         dentro.addWidget(self.radio_fechamento)
+        dentro.addWidget(self.radio_programacao)
         self.lbl_previa = QLabel("")
         self.lbl_previa.setWordWrap(True)
         dentro.addWidget(self.lbl_previa)
@@ -97,6 +106,9 @@ class PaginaMateriais(QWidget):
             "Planilha modelo com as abas REQUISIÇÃO, ENVIO e Banco de Dados…")
         btn_modelo = QPushButton("📄 Selecionar modelo")
         btn_modelo.clicked.connect(self._selecionar_modelo)
+        modelo_lembrado = self.config.get("modelo_requisicao", "")
+        if modelo_lembrado and os.path.isfile(modelo_lembrado):
+            self.campo_modelo.setText(modelo_lembrado)
         linha.addWidget(self.campo_modelo, 1)
         linha.addWidget(btn_modelo)
         dentro.addLayout(linha)
@@ -132,16 +144,19 @@ class PaginaMateriais(QWidget):
             campo = QLineEdit()
             if dica:
                 campo.setPlaceholderText(dica)
+            if chave in CAMPOS_LEMBRADOS:
+                campo.setText(str(self.config.get(f"cabecalho_{chave}", "") or ""))
             self.campos_cabecalho[chave] = campo
             formulario.addRow(rotulo, campo)
         dentro.addLayout(formulario)
         layout.addWidget(self.frame_cabecalho)
 
         # --- críticos extras ---
-        frame, dentro = card("6. Códigos críticos extras (além de UC, da lista padrão e dos ELOs)")
+        frame, dentro = card("6. Códigos críticos extras (além de UC, da lista padrão, ELO, PINO e CRUZETA)")
         self.texto_criticos = QPlainTextEdit()
         self.texto_criticos.setPlainText(materiais.carregar_criticos())
         self.texto_criticos.setMaximumHeight(110)
+        self.texto_criticos.textChanged.connect(self._criticos_mudaram)
         dentro.addWidget(self.texto_criticos)
         linha = QHBoxLayout()
         btn_salvar = QPushButton("💾 Salvar críticos")
@@ -164,6 +179,11 @@ class PaginaMateriais(QWidget):
         self.btn_gerar.clicked.connect(self._gerar)
         layout.addWidget(self.btn_gerar)
 
+        self.btn_abrir_pasta = QPushButton("📂 Abrir pasta da última planilha gerada")
+        self.btn_abrir_pasta.setEnabled(False)
+        self.btn_abrir_pasta.clicked.connect(self._abrir_ultima_pasta)
+        layout.addWidget(self.btn_abrir_pasta)
+
         frame, dentro = card("Log do processo")
         self.log = CaixaLog("> Selecione a planilha de aderência para começar.")
         dentro.addWidget(self.log)
@@ -179,9 +199,38 @@ class PaginaMateriais(QWidget):
         programacao = self._modo() == "programacao"
         self.frame_modelo.setVisible(programacao)
         self.frame_cabecalho.setVisible(programacao)
-        # .D (sucata) nunca entra na programação: campo desabilitado
-        self.campos_reserva["D"].setEnabled(not programacao)
+        self._atualizar_reservas()
         self._atualizar_previa()
+
+    def _criticos_mudaram(self):
+        # Críticos extras mudam a movimentação do .I no fechamento.
+        self._atualizar_reservas()
+        self._atualizar_previa()
+
+    def _mascaras_com_movimentacao(self):
+        criticos = materiais.ler_criticos_texto(self.texto_criticos.toPlainText())
+        return materiais.mascaras_com_movimentacao(
+            self.entrada, self._modo(), criticos)
+
+    def _atualizar_reservas(self):
+        """Reserva só libera na máscara com movimentação nesta obra/modo.
+
+        As demais ficam VISÍVEIS, mas bloqueadas (cinzentas), para a
+        pessoa enxergar todas as máscaras sem preencher o que não usa.
+        O .D continua bloqueado na programação (exclusivo do fechamento).
+        """
+        com_movimento = self._mascaras_com_movimentacao()
+        for mascara, campo in self.campos_reserva.items():
+            liberada = mascara in com_movimento
+            campo.setEnabled(liberada)
+            if liberada:
+                campo.setToolTip("Esta máscara tem material para movimentar.")
+            elif not self.entrada:
+                campo.setToolTip("Selecione a planilha de entrada primeiro.")
+            elif self._modo() == "programacao" and mascara == "D":
+                campo.setToolTip(".D (sucata) nunca entra na programação.")
+            else:
+                campo.setToolTip("Sem movimentação nesta máscara nesta obra.")
 
     def _atualizar_previa(self):
         if not self.entrada:
@@ -202,8 +251,12 @@ class PaginaMateriais(QWidget):
                 itens, _avisos = materiais.itens_fechamento(self.entrada, criticos)
                 por_operacao = Counter(i["operacao"] for i in itens)
                 por_classe = Counter(i["classificacao"] for i in itens)
+                por_mascara = Counter(i["mascara"] or "?" for i in itens)
+                detalhe = ", ".join(f".{m}: {por_mascara[m]}"
+                                     for m in ("I", "M", "S", "D") if por_mascara.get(m))
                 texto = (
-                    f"Prévia: {len(itens)} linhas — BAIXA {por_operacao.get('BAIXA', 0)}, "
+                    f"Prévia: {len(itens)} linhas ({detalhe}) — "
+                    f"BAIXA {por_operacao.get('BAIXA', 0)}, "
                     f"ESTORNO {por_operacao.get('ESTORNO', 0)}; "
                     f"CRÍTICO {por_classe.get('CRÍTICO', 0)}, "
                     f"MISCELÂNEA {por_classe.get('MISCELÂNEA', 0)}."
@@ -214,15 +267,21 @@ class PaginaMateriais(QWidget):
 
     # --------------------------------------------------------------- seleção
     def _selecionar_entrada(self):
+        pasta = self.config.get("pasta_entrada", "")
         caminho, _ = QFileDialog.getOpenFileName(
-            self, "Selecionar a planilha de aderência", "", FILTRO_PLANILHA)
-        if not caminho:
-            return
+            self, "Selecionar a planilha de aderência",
+            pasta if os.path.isdir(pasta) else "", FILTRO_PLANILHA)
+        if caminho:
+            self._carregar_entrada(caminho)
+
+    def _carregar_entrada(self, caminho):
         try:
             self.entrada = materiais.carregar_entrada(caminho)
         except materiais.ErroMateriais as erro:
             QMessageBox.warning(self, "Planilha de entrada", str(erro))
             return
+        self.config["pasta_entrada"] = os.path.dirname(os.path.abspath(caminho))
+        configuracoes.salvar(self.config)
         self.campo_entrada.setText(caminho)
         resumo = materiais.resumo_entrada(self.entrada)
         self.lbl_resumo.setText(resumo)
@@ -237,13 +296,35 @@ class PaginaMateriais(QWidget):
                             if i["descricao_projeto"]).most_common(1)
         if descricao and not self.campos_cabecalho["descricao"].text().strip():
             self.campos_cabecalho["descricao"].setText(descricao[0][0])
+        self._atualizar_reservas()
         self._atualizar_previa()
 
+    # Arrastar e soltar: aceita .xlsx/.xlsm solto em qualquer ponto da aba.
+    def dragEnterEvent(self, evento):
+        urls = evento.mimeData().urls() if evento.mimeData() else []
+        if any(u.toLocalFile().lower().endswith((".xlsx", ".xlsm")) for u in urls):
+            evento.acceptProposedAction()
+        else:
+            evento.ignore()
+
+    def dropEvent(self, evento):
+        for url in evento.mimeData().urls():
+            caminho = url.toLocalFile()
+            if caminho.lower().endswith((".xlsx", ".xlsm")):
+                self._carregar_entrada(caminho)
+                evento.acceptProposedAction()
+                return
+        evento.ignore()
+
     def _selecionar_modelo(self):
+        pasta = os.path.dirname(self.campo_modelo.text().strip())
         caminho, _ = QFileDialog.getOpenFileName(
-            self, "Selecionar o modelo da requisição", "", FILTRO_PLANILHA)
+            self, "Selecionar o modelo da requisição",
+            pasta if os.path.isdir(pasta) else "", FILTRO_PLANILHA)
         if caminho:
             self.campo_modelo.setText(caminho)
+            self.config["modelo_requisicao"] = caminho
+            configuracoes.salvar(self.config)
 
     def _salvar_criticos(self):
         try:
@@ -255,6 +336,36 @@ class PaginaMateriais(QWidget):
         self._atualizar_previa()
 
     # ------------------------------------------------------------- geração
+    def _texto_previa_confirmacao(self, modo, criticos):
+        """Resumo do que vai ser gerado, para confirmar antes de salvar."""
+        if modo == "programacao":
+            itens, excluidos_d = materiais.itens_programacao(self.entrada)
+            por_mascara = Counter(i["mascara"] or "?" for i in itens)
+            detalhe = ", ".join(f".{m}: {por_mascara[m]}"
+                                 for m in ("I", "M", "S") if por_mascara.get(m))
+            texto = (f"Requisição com {len(itens)} materiais ({detalhe}), "
+                     "quantidades exatas da QTD_REQUISITAR.")
+            if excluidos_d:
+                texto += (f"\n{excluidos_d} materiais do .D ficam de fora "
+                          "(exclusivo do fechamento).")
+            return texto, itens
+        itens, avisos = materiais.itens_fechamento(self.entrada, criticos)
+        por_mascara = Counter(i["mascara"] or "?" for i in itens)
+        por_operacao = Counter(i["operacao"] for i in itens)
+        por_classe = Counter(i["classificacao"] for i in itens)
+        detalhe = ", ".join(f".{m}: {por_mascara[m]}"
+                             for m in ("I", "M", "S", "D") if por_mascara.get(m))
+        texto = (
+            f"Fechamento com {len(itens)} linhas ({detalhe}): "
+            f"BAIXA {por_operacao.get('BAIXA', 0)}, "
+            f"ESTORNO {por_operacao.get('ESTORNO', 0)}; "
+            f"CRÍTICO {por_classe.get('CRÍTICO', 0)}, "
+            f"MISCELÂNEA {por_classe.get('MISCELÂNEA', 0)}."
+        )
+        if avisos:
+            texto += f"\n{len(avisos)} aviso(s) de conferência vão para o log."
+        return texto, itens
+
     def _gerar(self):
         if not self.entrada:
             QMessageBox.warning(self, "Atenção",
@@ -274,14 +385,63 @@ class PaginaMateriais(QWidget):
         criticos = materiais.ler_criticos_texto(criticos_texto)
         entrada = self.entrada
 
-        nome_sugerido = ("requisicao_materiais.xlsx" if modo == "programacao"
-                         else "baixa_de_material.xlsx")
+        # Prévia com confirmação antes de gerar qualquer arquivo.
+        try:
+            previa, itens = self._texto_previa_confirmacao(modo, criticos)
+        except Exception as erro:
+            QMessageBox.warning(self, "Prévia", f"Não consegui montar a prévia:\n{erro}")
+            return
+        if not itens:
+            QMessageBox.warning(
+                self, "Nada para gerar",
+                "Nenhum material para movimentar neste modo nesta obra.")
+            return
+        resposta = QMessageBox.question(
+            self, "Confirmar geração",
+            previa + "\n\nGerar a planilha assim?",
+            QMessageBox.Yes | QMessageBox.No, QMessageBox.Yes)
+        if resposta != QMessageBox.Yes:
+            self.log.acrescentar("Geração cancelada na prévia.")
+            return
+
+        # Aviso de reserva faltando: não gera sem preencher, a menos que
+        # a pessoa confirme explicitamente que quer gerar mesmo assim.
+        mascaras_usadas = sorted({i["mascara"] for i in itens if i["mascara"]})
+        sem_reserva = [m for m in mascaras_usadas if not reservas.get(m)]
+        permitir_sem_reserva = False
+        if sem_reserva:
+            nomes = ", ".join(materiais.MASCARAS[m] for m in sem_reserva)
+            resposta = QMessageBox.warning(
+                self, "Reserva faltando",
+                f"Falta digitar a reserva de: {nomes}.\n\n"
+                "Sem a reserva, essas linhas saem com a reserva em branco.\n"
+                "Quer gerar mesmo assim?",
+                QMessageBox.Yes | QMessageBox.No, QMessageBox.No)
+            if resposta != QMessageBox.Yes:
+                self.log.acrescentar(
+                    f"Geração cancelada: falta a reserva de {nomes}.")
+                return
+            permitir_sem_reserva = True
+
+        # Nome sugerido com o PEP da obra, na última pasta de saída.
+        nome_sugerido = materiais.nome_arquivo_sugerido(entrada, modo)
+        pasta_saida = self.config.get("pasta_saida", "")
+        destino_sugerido = (os.path.join(pasta_saida, nome_sugerido)
+                            if os.path.isdir(pasta_saida) else nome_sugerido)
         saida, _ = QFileDialog.getSaveFileName(
-            self, "Salvar a planilha gerada", nome_sugerido, FILTRO_PLANILHA)
+            self, "Salvar a planilha gerada", destino_sugerido, FILTRO_PLANILHA)
         if not saida:
             return
         if not saida.lower().endswith((".xlsx", ".xlsm")):
             saida += ".xlsx"
+
+        # Lembrar escolhas para a próxima abertura.
+        self.config["pasta_saida"] = os.path.dirname(os.path.abspath(saida))
+        if modelo:
+            self.config["modelo_requisicao"] = modelo
+        for chave in CAMPOS_LEMBRADOS:
+            self.config[f"cabecalho_{chave}"] = cabecalho.get(chave, "")
+        configuracoes.salvar(self.config)
 
         self.btn_gerar.setEnabled(False)
         self.barra.setValue(0)
@@ -293,12 +453,14 @@ class PaginaMateriais(QWidget):
                 resultado = materiais.gerar_programacao(
                     entrada, modelo, saida, reservas, cabecalho,
                     on_log=trabalhador.log.emit,
-                    on_progresso=trabalhador.progresso.emit)
+                    on_progresso=trabalhador.progresso.emit,
+                    permitir_sem_reserva=permitir_sem_reserva)
             else:
                 resultado = materiais.gerar_fechamento(
                     entrada, saida, reservas, criticos,
                     on_log=trabalhador.log.emit,
-                    on_progresso=trabalhador.progresso.emit)
+                    on_progresso=trabalhador.progresso.emit,
+                    permitir_sem_reserva=permitir_sem_reserva)
             return {"modo": modo, "saida": saida, "resultado": resultado}
 
         self.trabalhador = Trabalhador(trabalho)
@@ -312,6 +474,10 @@ class PaginaMateriais(QWidget):
         self.trabalhador.terminou.connect(self._terminou, fila)
         self.trabalhador.falhou.connect(self._falhou, fila)
         self.trabalhador.iniciar()
+
+    def _abrir_ultima_pasta(self):
+        if self.ultima_saida:
+            _abrir_pasta(self.ultima_saida)
 
     def _progresso(self, pct):
         self.barra.setValue(int(pct))
@@ -344,9 +510,20 @@ class PaginaMateriais(QWidget):
             )
             for aviso in resultado.get("avisos", []):
                 self.log.acrescentar(f"⚠️ {aviso}")
-        self.log.acrescentar(f"✅ {mensagem}\nArquivo: {pacote['saida']}")
-        QMessageBox.information(self, "Planilha gerada", mensagem)
-        _abrir_pasta(pacote["saida"])
+        self.ultima_saida = pacote["saida"]
+        self.btn_abrir_pasta.setEnabled(True)
+        pasta = os.path.dirname(os.path.abspath(pacote["saida"]))
+        self.log.acrescentar(
+            "✅ RESUMO FINAL\n"
+            f"{mensagem}\n"
+            f"Arquivo: {os.path.basename(pacote['saida'])}\n"
+            f"Pasta: {pasta}\n"
+            "Use o botão \"Abrir pasta da última planilha gerada\" "
+            "para ver o arquivo.")
+        QMessageBox.information(
+            self, "Planilha gerada",
+            mensagem + f"\n\nArquivo: {os.path.basename(pacote['saida'])}\n"
+            f"Pasta: {pasta}")
 
     def _falhou(self, erro):
         # O programa NÃO fecha: erro visível no log e em janela, botão liberado.

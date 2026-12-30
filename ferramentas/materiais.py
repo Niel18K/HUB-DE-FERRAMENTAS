@@ -3,11 +3,18 @@
 A partir da planilha de aderência da obra (aba CONSOLIDADO), gera:
 - PROGRAMAÇÃO: requisição de materiais (preenche a aba ENVIO e o cabeçalho
   numa cópia do modelo, mantendo fórmulas e Banco de Dados; .D nunca entra);
-- FECHAMENTO: lista de BAIXA/ESTORNO dos não aderentes, comparando o
-  projetado (TOMBADO PROJ) com o baixado (ATENDIDO SAP), com depósito
-  SI99 (sucata), SI19 (equipamento) ou SI01 (restante) e classificação
+- FECHAMENTO: lista de BAIXA/ESTORNO comparando o projetado
+  (TOMBADO PROJ) com o baixado (ATENDIDO SAP), com depósito SI99
+  (sucata), SI19 (equipamento) ou SI01 (restante) e classificação
   CRÍTICO/MISCELÂNEA (UC sempre crítico, lista padrão de componentes
-  menores obrigatórios, qualquer ELO e códigos extras do criticos.txt).
+  menores obrigatórios, qualquer ELO, PINO e CRUZETA pela descrição e
+  códigos extras do criticos.txt). Obrigatoriedade por máscara: .M, .S
+  e .D são todos obrigatórios (incluindo miscelânea) e movimentam
+  sempre que há diferença a movimentar; o .I pode ficar com não
+  aderentes, mas críticos do .I sempre movimentam e a miscelânea do .I
+  só entra quando está NÃO ADERENTE. Na sucata (.D/ODD) o projetado
+  vem negativo: BAIXA do que falta para o módulo do projetado e
+  ESTORNO do que foi baixado a mais.
 
 Mesma lógica do programa isolado de teste aprovado pelo Nataniel.
 """
@@ -93,6 +100,13 @@ def codigo_limpo(valor):
         return int(valor)
     texto = str(valor).strip()
     return int(texto) if texto.isdigit() else texto
+
+
+def tipo_por_mascara(mascara):
+    """TIPO da planilha de fechamento conforme a mascara do PEP."""
+    return {"I": "ODI", "M": "ODM", "S": "ODS", "D": "ODD"}.get(
+        str(mascara or "").upper().lstrip("."), "ODI"
+    )
 
 
 def mascara_do_pep(pep):
@@ -323,6 +337,28 @@ def eh_elo(item):
         return True
     return str(item.get("codigo") or "").startswith("10536")
 
+def _descricao_normalizada(item):
+    return normalizar(item.get("descricao") or "")
+
+
+def eh_pino(item):
+    """Pino de isolador e obrigatorio: descricao comecando com PINO
+    (PINO ISO, PINO ISOL etc.), mesmo fora da lista de codigos."""
+    desc = _descricao_normalizada(item)
+    return desc == "PINO" or desc.startswith("PINO ") or desc.startswith("PINO-")
+
+
+def eh_cruzeta(item):
+    """Cruzeta e obrigatoria: descricao comecando com CRUZ ou CRUZETA."""
+    desc = _descricao_normalizada(item)
+    return desc.startswith("CRUZ ") or desc.startswith("CRUZ-") or desc.startswith("CRUZETA")
+
+
+def obrigatorio_por_descricao(item):
+    """Familias obrigatorias reconhecidas pela descricao (estilo ELO)."""
+    return eh_elo(item) or eh_pino(item) or eh_cruzeta(item)
+
+
 def ler_criticos_texto(texto):
     codigos = set()
     for linha in (texto or "").splitlines():
@@ -341,7 +377,7 @@ def carregar_criticos():
             return ""
     linhas = [
         "# Códigos de materiais críticos que NÃO são UC (um por linha).",
-        "# UC já é sempre crítico e qualquer ELO também (pela descrição).",
+        "# UC já é sempre crítico; ELO, PINO e CRUZETA também (pela descrição).",
         "# Lista padrão de componentes menores obrigatórios já incluída:",
     ]
     linhas += sorted(CRITICOS_PADRAO)
@@ -358,7 +394,7 @@ def classificacao(item, criticos_extras):
         item["tipo"] == "UC"
         or str(item["codigo"]) in CRITICOS_PADRAO
         or str(item["codigo"]) in criticos_extras
-        or eh_elo(item)
+        or obrigatorio_por_descricao(item)
     ):
         return "CRÍTICO"
     return "MISCELÂNEA"
@@ -494,7 +530,7 @@ def _escrever_formulas_requisicao(ws, inicio, ultima):
 
 
 def gerar_programacao(entrada, caminho_modelo, caminho_saida, reservas, cabecalho,
-                      on_log=None, on_progresso=None):
+                      on_log=None, on_progresso=None, permitir_sem_reserva=False):
     exigir_openpyxl()
     if not caminho_modelo or not os.path.isfile(caminho_modelo):
         raise ErroMateriais(
@@ -509,7 +545,7 @@ def gerar_programacao(entrada, caminho_modelo, caminho_saida, reservas, cabecalh
         )
     mascaras_usadas = sorted({i["mascara"] for i in itens if i["mascara"]})
     sem_reserva = [m for m in mascaras_usadas if not str(reservas.get(m, "")).strip()]
-    if sem_reserva:
+    if sem_reserva and not permitir_sem_reserva:
         raise ErroMateriais(
             "Falta digitar a reserva de: "
             + ", ".join(MASCARAS[m] for m in sem_reserva)
@@ -590,20 +626,56 @@ def gerar_programacao(entrada, caminho_modelo, caminho_saida, reservas, cabecalh
 
 def itens_fechamento(entrada, criticos_extras):
     """
-    Só NÃO ADERENTES. Projetado (TOMBADO) x baixado (ATENDIDO SAP):
+    Monta a movimentação do fechamento comparando projetado (TOMBADO
+    PROJ) com baixado (ATENDIDO SAP):
     projetado > baixado -> BAIXA da diferença;
     projetado < baixado -> ESTORNO do excedente.
+
+    Obrigatoriedade por máscara (regra do Nataniel):
+    - .M, .S e .D: TODOS os materiais são obrigatórios, incluindo
+      miscelânea. Entram sempre que há diferença a movimentar, mesmo
+      se a situação vier ADERENTE (nada dessas máscaras pode ficar
+      não aderente; linha zerada não é gerada).
+    - .I: pode ficar com não aderentes, mas os CRÍTICOS do .I sempre
+      movimentam (mesmo se vierem ADERENTE com diferença); a
+      miscelânea do .I só entra quando está NÃO ADERENTE, como antes.
+    - Sem máscara reconhecida: só NÃO ADERENTE, como antes.
+
+    Sucata (.D/ODD): o projetado vem negativo (-4, -5, -6), porque o
+    sistema entende que a sucata está saindo da obra; na prática é
+    BAIXA. Exemplos: projetado -5 e atendido 0 -> BAIXA 5; projetado
+    -5 e atendido 7 -> ESTORNO 2 (baixou a mais que o módulo).
     """
     resultado, avisos = [], []
     for item in entrada["itens"]:
-        if not item["situacao"].startswith("NAO"):
+        mascara = item["mascara"]
+        classe = classificacao(item, criticos_extras)
+        nao_aderente = item["situacao"].startswith("NAO")
+        obrigatorio = (
+            mascara in ("M", "S", "D")
+            or (mascara == "I" and classe == "CRÍTICO")
+        )
+        if not obrigatorio and not nao_aderente:
             continue
-        diferenca = round(item["tombado"] - item["atendido"], 6)
+
+        if mascara == "D":
+            # Projetado negativo = quantidade de sucata a baixar. O
+            # atendido da sucata ja baixada tambem vem negativo no
+            # sistema (ex.: projetado -1, atendido -1 = aderente, sem
+            # movimentacao), entao a comparacao e em modulo dos dois
+            # lados: -5/0 -> BAIXA 5; -5/7 -> ESTORNO 2; -1/-1 -> nada.
+            alvo = abs(item["tombado"]) if item["tombado"] < 0 else item["tombado"]
+            baixado = abs(item["atendido"]) if item["tombado"] < 0 else item["atendido"]
+            diferenca = round(alvo - baixado, 6)
+        else:
+            diferenca = round(item["tombado"] - item["atendido"], 6)
+
         if abs(diferenca) < 1e-9:
-            avisos.append(
-                f"{item['codigo']} está NÃO ADERENTE mas projetado = baixado "
-                f"({qtd_limpa(item['tombado'])}); ficou de fora."
-            )
+            if nao_aderente:
+                avisos.append(
+                    f"{item['codigo']} está NÃO ADERENTE mas projetado = baixado "
+                    f"({qtd_limpa(item['tombado'])}); ficou de fora."
+                )
             continue
         if diferenca > 0:
             operacao, quantidade = "BAIXA", diferenca
@@ -611,7 +683,9 @@ def itens_fechamento(entrada, criticos_extras):
         else:
             operacao, quantidade = "ESTORNO", -diferenca
             conferencia = item["qtd_devolver"]
-        if abs(conferencia - quantidade) > 1e-6:
+        # Conferência com QTD_REQUISITAR/QTD_DEVOLVER só fora da sucata:
+        # no .D essas colunas não refletem a regra do projetado negativo.
+        if mascara != "D" and abs(conferencia - quantidade) > 1e-6:
             avisos.append(
                 f"{item['codigo']}: {operacao} de {qtd_limpa(quantidade)} pela "
                 f"comparação projetado x baixado, mas a coluna "
@@ -619,7 +693,7 @@ def itens_fechamento(entrada, criticos_extras):
                 f"marca {qtd_limpa(conferencia)}."
             )
         texto = normalizar(f"{item['familia']} {item['descricao']}")
-        if item["mascara"] == "D":
+        if mascara == "D":
             deposito = "SI99"
         elif "TRAFO" in texto or "TRANSFORMADOR" in texto:
             deposito = "SI19"
@@ -630,13 +704,40 @@ def itens_fechamento(entrada, criticos_extras):
             "operacao": operacao,
             "quantidade": quantidade,
             "deposito": deposito,
-            "classificacao": classificacao(item, criticos_extras),
+            "classificacao": classe,
         })
     return resultado, avisos
 
 
+def mascaras_com_movimentacao(entrada, modo, criticos_extras=None):
+    """Máscaras que têm material para movimentar no modo escolhido.
+
+    A tela usa isto para liberar só os campos de reserva necessários;
+    os demais ficam visíveis, mas bloqueados.
+    """
+    if not entrada:
+        return set()
+    if modo == "programacao":
+        itens, _excluidos = itens_programacao(entrada)
+    else:
+        itens, _avisos = itens_fechamento(entrada, criticos_extras or set())
+    return {i["mascara"] for i in itens if i["mascara"] in MASCARAS}
+
+
+def nome_arquivo_sugerido(entrada, modo):
+    """Nome sugerido ao salvar, com o PEP da obra e o tipo da planilha."""
+    prefixo = "requisicao" if modo == "programacao" else "baixa"
+    pep = ""
+    if entrada:
+        candidatos = Counter(i["pep3"] for i in entrada["itens"] if i["pep3"])
+        if candidatos:
+            pep = candidatos.most_common(1)[0][0]
+    pep_limpo = re.sub(r"[^A-Za-z0-9._-]+", "-", pep).strip("-.")
+    return f"{prefixo}_{pep_limpo}.xlsx" if pep_limpo else f"{prefixo}_materiais.xlsx"
+
+
 def gerar_fechamento(entrada, caminho_saida, reservas, criticos_extras,
-                     on_log=None, on_progresso=None):
+                     on_log=None, on_progresso=None, permitir_sem_reserva=False):
     exigir_openpyxl()
     itens, avisos = itens_fechamento(entrada, criticos_extras)
     if not itens:
@@ -646,7 +747,7 @@ def gerar_fechamento(entrada, caminho_saida, reservas, criticos_extras,
         )
     mascaras_usadas = sorted({i["mascara"] for i in itens if i["mascara"]})
     sem_reserva = [m for m in mascaras_usadas if not str(reservas.get(m, "")).strip()]
-    if sem_reserva:
+    if sem_reserva and not permitir_sem_reserva:
         raise ErroMateriais(
             "Falta digitar a reserva de: "
             + ", ".join(MASCARAS[m] for m in sem_reserva)
@@ -682,7 +783,7 @@ def gerar_fechamento(entrada, caminho_saida, reservas, criticos_extras,
             item["pep4"], item["codigo"], item["descricao"],
             codigo_limpo(reservas.get(item["mascara"], "")),
             item["unidade"], qtd_limpa(item["quantidade"]),
-            item["deposito"], item["operacao"], "ODI", item["classificacao"],
+            item["deposito"], item["operacao"], tipo_por_mascara(item.get("mascara")), item["classificacao"],
         ]
         fundo = PatternFill("solid", fgColor="DDEBF7") if indice % 2 == 0 else None
         for coluna, valor in enumerate(valores, start=1):

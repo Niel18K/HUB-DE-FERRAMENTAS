@@ -1,4 +1,4 @@
-"""HUB de Ferramentas — janela única com menu lateral para os programas do Nataniel.
+"""HUB Técnico — janela única com menu lateral para os programas do Nataniel.
 
 Abas ativas: Wikiloc, Compactar arquivos e Materiais. PG entra depois, já
 aparece no menu como "Em breve". Rode com:  python main.py
@@ -93,7 +93,7 @@ def pagina_em_breve(titulo, descricao):
 class JanelaHub(QMainWindow):
     def __init__(self):
         super().__init__()
-        self.setWindowTitle("HUB de Ferramentas")
+        self.setWindowTitle("HUB Técnico")
         self.resize(1080, 760)
         self.setMinimumSize(900, 620)
 
@@ -119,7 +119,7 @@ class JanelaHub(QMainWindow):
         menu.setContentsMargins(14, 18, 14, 14)
         menu.setSpacing(6)
 
-        titulo = QLabel("HUB")
+        titulo = QLabel("HUB Técnico")
         titulo.setObjectName("tituloHub")
         subtitulo = QLabel("Ferramentas de evidência")
         subtitulo.setObjectName("subtituloHub")
@@ -159,9 +159,6 @@ class JanelaHub(QMainWindow):
                 botao.setChecked(True)
 
         menu.addStretch(1)
-        rodape = QLabel("Wikiloc + Compactador\n+ Materiais num programa só")
-        rodape.setObjectName("subtituloHub")
-        menu.addWidget(rodape)
 
         layout_corpo.addWidget(lateral)
         layout_corpo.addWidget(self.paginas, 1)
@@ -185,7 +182,7 @@ def main():
         except Exception:
             pass
     app = QApplication(sys.argv)
-    app.setApplicationName("HUB de Ferramentas")
+    app.setApplicationName("HUB Técnico")
     icone = QIcon(caminho_recurso("icone.ico"))
     if icone.isNull():
         icone = QIcon(caminho_recurso("icone.png"))

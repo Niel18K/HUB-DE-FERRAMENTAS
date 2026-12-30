@@ -116,13 +116,12 @@ def mockup(aba_ativa, titulo, descricao, cards, botao, chamadas):
     y = alt - 72
     for item in itens:
         if item == aba_ativa:
-            _caixa(d, 8, y - 5, 92, 20, fill=ROXO, stroke=ROXO, r=4)
-            _txt(d, 14, y + 1, item, 7.5, colors.white, True)
+            # Selecionado sem bloco de fundo: só a barra roxa à esquerda.
+            _caixa(d, 8, y - 5, 3, 20, fill=ROXO, stroke=ROXO, r=1)
+            _txt(d, 16, y + 1, item, 7.5, colors.HexColor("#c4b5fd"), True)
         else:
             _txt(d, 14, y + 1, item, 7.5, FRACO if "breve" in item else TEXTO)
         y -= 26
-    _txt(d, 14, 26, "Wikiloc + Compactador", 6.5, FRACO)
-    _txt(d, 14, 16, "+ Materiais num programa só", 6.5, FRACO)
     # área principal
     x0 = 122
     _txt(d, x0, alt - 30, titulo, 13, TEXTO, True)
@@ -219,7 +218,7 @@ def conteudo():
                         estilo("capa3", fontSize=11.5, textColor=FRACO,
                                alignment=TA_CENTER)))
     el.append(Spacer(1, 26 * mm))
-    el.append(Paragraph("Versão 1.0 — dezembro de 2026",
+    el.append(Paragraph("Versão 1.1 — dezembro de 2026",
                         estilo("capa4", fontSize=10.5, textColor=FRACO,
                                alignment=TA_CENTER)))
     el.append(PageBreak())
@@ -458,24 +457,31 @@ def conteudo():
         (2, "<b>O que gerar:</b> programação ou fechamento. A prévia mostra "
             "quantas linhas serão geradas."),
         (3, "<b>Reservas por máscara:</b> um número de reserva para cada "
-            "máscara do PEP presente na obra."),
-        (4, "<b>GERAR PLANILHA:</b> pede onde salvar e gera o arquivo."),
+            "máscara com movimentação. Máscara sem movimentação fica "
+            "visível, mas bloqueada."),
+        (4, "<b>GERAR PLANILHA:</b> mostra a prévia para confirmar, pede "
+            "onde salvar (já sugere o nome com o PEP da obra) e gera."),
     ]))
     el.append(H2("As máscaras do PEP"))
     el.append(P("O PEP da obra tem submáscaras, indicadas pelo sufixo. Cada "
                 "máscara é uma frente separada e tem sua própria reserva:"))
     el.append(tabela(
         ["Sufixo", "Significado", "Observação"],
-        [["<b>.I</b>", "INVEST", "Entra na programação e no fechamento."],
-         ["<b>.M</b>", "MEDIÇÃO", "Entra na programação e no fechamento."],
-         ["<b>.S</b>", "PADRÃO FINANCIADO", "Entra na programação e no "
-          "fechamento."],
+        [["<b>.I</b>", "INVEST", "Entra na programação e no fechamento. "
+          "No fechamento pode ficar com não aderentes, mas os críticos "
+          "sempre movimentam. TIPO no fechamento: <b>ODI</b>."],
+         ["<b>.M</b>", "MEDIÇÃO", "Obrigatório no fechamento, incluindo "
+          "miscelânea. TIPO: <b>ODM</b>."],
+         ["<b>.S</b>", "PADRÃO FINANCIADO", "Obrigatório no fechamento, "
+          "incluindo miscelânea. TIPO: <b>ODS</b>."],
          ["<b>.D</b>", "SUCATA", "<b>Nunca</b> entra na requisição de "
-          "programação. É exclusivo do fechamento."]],
+          "programação. No fechamento é obrigatório. TIPO: <b>ODD</b>."]],
         [22 * mm, 48 * mm, 90 * mm]))
     el.append(H2("Começando: a planilha de entrada"))
     el.append(PASSO(1, "No card <b>1</b>, clique em <b>Selecionar entrada</b> "
-                       "e escolha a planilha de aderência da obra."))
+                       "e escolha a planilha de aderência da obra — ou "
+                       "<b>arraste o arquivo</b> para qualquer ponto da aba. "
+                       "A última pasta usada fica lembrada."))
     el.append(PASSO(2, "Confira o <b>resumo</b> que aparece: total de "
                        "materiais, quantos estão não aderentes, as máscaras "
                        "encontradas e a aderência de COM e de UC. Só a aba "
@@ -484,9 +490,11 @@ def conteudo():
     el.append(PASSO(3, "No card <b>2</b>, escolha <b>PROGRAMAÇÃO</b> ou "
                        "<b>FECHAMENTO</b>. A prévia mostra o que será gerado."))
     el.append(PASSO(4, "No card <b>4</b>, digite a <b>reserva de cada "
-                       "máscara</b> presente na obra. Na programação, o campo "
-                       "do .D fica desativado, porque sucata não entra na "
-                       "requisição."))
+                       "máscara com movimentação</b>. As máscaras sem "
+                       "movimentação nesta obra ficam <b>visíveis, mas "
+                       "bloqueadas</b> (cinzentas), e na programação o .D "
+                       "fica sempre bloqueado. Se faltar uma reserva "
+                       "necessária, o programa avisa antes de gerar."))
     el.append(H2("Programação: gerando a requisição"))
     el.append(P("Use antes de executar a obra, para pedir o material que "
                 "falta. Entram <b>todos os materiais com QTD_REQUISITAR maior "
@@ -499,8 +507,12 @@ def conteudo():
                        "município, setor executor, data de retirada, "
                        "encarregado da equipe e solicitante. Projeto e "
                        "descrição já vêm preenchidos a partir da aderência."))
-    el.append(PASSO(3, "Clique em <b>GERAR PLANILHA</b> e escolha onde "
-                       "salvar."))
+    el.append(PASSO(3, "Clique em <b>GERAR PLANILHA</b>, confira a "
+                       "<b>prévia</b> (itens por máscara) e confirme. O nome "
+                       "do arquivo já vem sugerido com o PEP da obra. O "
+                       "modelo e o cabeçalho repetido (município, setor, "
+                       "encarregado e solicitante) ficam lembrados para a "
+                       "próxima obra."))
     el.append(P("O programa preenche a aba <b>ENVIO</b> e o cabeçalho numa "
                 "cópia do modelo, <b>mantendo todas as fórmulas</b> da folha "
                 "de requisição e o Banco de Dados intactos. Se a obra tiver "
@@ -510,9 +522,13 @@ def conteudo():
                 "programa entrega tudo, o corte final é seu."))
     el.append(H2("Fechamento: gerando a baixa/estorno"))
     el.append(P("Use depois de executar a obra, para acertar o material. O "
-                "programa olha só os materiais <b>não aderentes</b> e compara "
-                "o <b>projetado</b> (TOMBADO PROJ) com o <b>baixado</b> "
-                "(ATENDIDO SAP):"))
+                "programa compara o <b>projetado</b> (TOMBADO PROJ) com o "
+                "<b>baixado</b> (ATENDIDO SAP). As máscaras <b>.M, .S e .D "
+                "são todas obrigatórias</b>, incluindo a miscelânea: nada "
+                "delas pode ficar não aderente, então movimentam sempre que "
+                "há diferença. O <b>.I</b> pode ficar com não aderentes, mas "
+                "os <b>críticos do .I sempre movimentam</b>; a miscelânea do "
+                ".I só entra quando está não aderente:"))
     el.append(tabela(
         ["Situação", "Operação gerada"],
         [["Projetado <b>menor</b> que o baixado (sobrou material)",
@@ -522,6 +538,15 @@ def conteudo():
           "<b>BAIXA</b> da diferença — baixa mais material na obra."]],
         [72 * mm, 88 * mm]))
     el.append(Spacer(1, 3 * mm))
+    el.append(P("Na <b>sucata (.D, TIPO ODD)</b> o projetado vem "
+                "<b>negativo</b> (-4, -5...), porque o sistema entende que "
+                "ela está saindo da obra — na prática é baixa. Projetado "
+                "<b>-5</b> com atendido <b>0</b> gera <b>BAIXA 5</b>; "
+                "projetado <b>-5</b> com atendido <b>7</b> gera "
+                "<b>ESTORNO 2</b>; projetado -1 com atendido -1 já está "
+                "aderente e não movimenta. A coluna <b>TIPO</b> de cada "
+                "linha segue a máscara: .I <b>ODI</b>, .M <b>ODM</b>, .S "
+                "<b>ODS</b>, .D <b>ODD</b>."))
     el.append(P("O <b>depósito</b> de cada linha segue a regra: sucata (.D) "
                 "vai para <b>SI99</b>, equipamento como transformador vai "
                 "para <b>SI19</b> e todo o restante vai para <b>SI01</b>. "
@@ -540,15 +565,22 @@ def conteudo():
                  "secundária e a <b>placa de identificação 175110016</b>."))
     el.append(LI("<b>Qualquer ELO</b> fusível, reconhecido automaticamente "
                  "pela descrição, mesmo que o código não esteja na lista."))
+    el.append(LI("Todo material começando com <b>PINO</b> (pino de "
+                 "isolador: PINO ISO, PINO ISOL...) e todo material "
+                 "<b>CRUZ</b> ou <b>CRUZETA</b>, também reconhecidos "
+                 "automaticamente pela descrição."))
     el.append(LI("Os códigos que você acrescentar no card <b>6, Códigos "
                  "críticos extras</b>, um por linha. Clique em <b>Salvar "
                  "críticos</b> para guardar; eles ficam no arquivo "
                  "<b>criticos.txt</b>, ao lado do programa, e valem para as "
                  "próximas obras."))
-    el.append(P("Para gerar, clique em <b>GERAR PLANILHA</b>, escolha onde "
-                "salvar e confira o log: ele mostra quantas linhas saíram, "
-                "quantas de baixa e de estorno, e quantos críticos. A pasta "
-                "de saída abre ao terminar."))
+    el.append(P("Para gerar, clique em <b>GERAR PLANILHA</b>, confira a "
+                "<b>prévia</b> (linhas por máscara, baixas, estornos, "
+                "críticos e miscelânea), confirme e escolha onde salvar — "
+                "o nome já vem sugerido com o PEP da obra. Ao terminar, o "
+                "log mostra o <b>resumo final</b> com arquivo e pasta, e o "
+                "botão <b>Abrir pasta da última planilha gerada</b> leva "
+                "direto ao arquivo."))
 
     # ---------------- 7 FAQ ----------------
     el.append(PageBreak())
@@ -577,10 +609,10 @@ def conteudo():
          "resumo atualiza na hora. Se a planilha não tiver a aba "
          "CONSOLIDADO, o programa avisa e não gera nada."),
         ("Faltou digitar uma reserva.",
-         "Preencha a reserva de cada máscara presente na obra no card 4. "
-         "Sem reserva, a linha sai sem número e o setor não consegue "
-         "baixar o material. Na programação, o .D fica desativado de "
-         "propósito."),
+         "O programa avisa antes de gerar. Preencha a reserva de cada "
+         "máscara com movimentação no card 4 — as bloqueadas (cinzentas) "
+         "não precisam. Sem reserva, a linha sai sem número e o setor "
+         "não consegue baixar o material."),
         ("Onde ficam os arquivos gerados?",
          "Wikiloc: na pasta escolhida na tela (padrão Downloads\\WIKILOC), "
          "com KM_TOTAL.txt e RESUMO_GERAL.txt. Compactador: na pasta de "
@@ -589,8 +621,9 @@ def conteudo():
         ("Como atualizo o programa?",
          "Baixe o HUB-windows mais recente na aba Actions do GitHub, como "
          "no capítulo 2, e substitua a pasta antiga pela nova. Seu "
-         "criticos.txt fica ao lado do programa: copie ele para a pasta "
-         "nova para manter seus códigos extras."),
+         "criticos.txt e o hub_config.json (pasta, modelo e cabeçalho "
+         "lembrados) ficam ao lado do programa: copie os dois para a "
+         "pasta nova para manter seus códigos extras e suas escolhas."),
     ]
     for pergunta, resposta in faqs:
         el.append(H2(pergunta))
@@ -607,7 +640,7 @@ def conteudo():
           "tem sua reserva."],
          ["<b>UC</b>", "Unidade de cadastro. Material UC é sempre crítico."],
          ["<b>COM</b>", "Componente menor. Só é crítico se estiver na lista "
-          "de obrigatórios, for ELO ou estiver nos seus códigos extras."],
+          "de obrigatórios, for ELO, PINO ou CRUZETA, ou estiver nos seus códigos extras."],
          ["<b>Aderência</b>", "O quanto o material baixado bate com o "
           "projetado. Não aderente é o que sobrou ou faltou."],
          ["<b>Reserva</b>", "O número da reserva de onde os materiais serão "
@@ -622,7 +655,7 @@ def conteudo():
           "segura a aderência."]],
         [34 * mm, 126 * mm]))
     el.append(Spacer(1, 6 * mm))
-    el.append(P("HUB Técnico — manual de uso, versão 1.0, dezembro de 2026."))
+    el.append(P("HUB Técnico — manual de uso, versão 1.1, dezembro de 2026."))
     return el
 
 def main():

@@ -1,4 +1,4 @@
-# HUB de Ferramentas
+# HUB Técnico
 
 Programa único de PC (Python + PySide6) com as ferramentas de evidência num menu
 lateral só, no visual escuro com roxo do protótipo aprovado:
@@ -7,13 +7,30 @@ lateral só, no visual escuro com roxo do protótipo aprovado:
   coordenadas, município e PEP, numera por ponto e calcula o km da obra.
 - **Compactar arquivos** — corta/comprime fotos e vídeos das obras e gera ZIPs
   de até 9,5 MB (pastas separadas por cômodo ou tudo junto).
-- **Materiais** — a partir da planilha de aderência da obra (aba CONSOLIDADO),
-  gera a requisição de materiais (**programação**, preenchendo a aba ENVIO e o
-  cabeçalho numa cópia do modelo, mantendo as fórmulas e o Banco de Dados; o
-  .D/sucata nunca entra) ou a lista de baixa/estorno (**fechamento**, só os
-  não aderentes, projetado x baixado, depósito SI99/SI19/SI01). Críticos:
-  UC sempre, lista padrão de componentes menores obrigatórios, qualquer ELO
-  e os códigos extras do `criticos.txt` (ao lado do programa).
+- **Materiais** — a partir da planilha de aderência da obra (aba CONSOLIDADO,
+  selecionada ou arrastada para a aba), gera a requisição de materiais
+  (**programação**, preenchendo a aba ENVIO e o cabeçalho numa cópia do
+  modelo, mantendo as fórmulas e o Banco de Dados; o .D/sucata nunca entra)
+  ou a lista de baixa/estorno (**fechamento**, projetado x baixado, depósito
+  SI99/SI19/SI01, coluna TIPO conforme a máscara: .I ODI, .M ODM, .S ODS,
+  .D ODD). Críticos: UC sempre, lista padrão de componentes menores
+  obrigatórios, qualquer ELO, PINO e CRUZETA (pela descrição) e os códigos
+  extras do `criticos.txt` (ao lado do programa).
+  - **Obrigatoriedade por máscara no fechamento:** .M, .S e .D são todos
+    obrigatórios, incluindo miscelânea — movimentam sempre que há diferença
+    entre projetado e baixado, mesmo se a situação vier ADERENTE (linha
+    zerada não é gerada). O .I pode ficar com não aderentes, mas os críticos
+    do .I sempre movimentam; a miscelânea do .I só entra quando está
+    NÃO ADERENTE.
+  - **Sucata (.D/ODD):** o projetado vem negativo (-4, -5...). Projetado -5
+    com atendido 0 gera BAIXA 5; projetado -5 com atendido 7 gera ESTORNO 2;
+    projetado -1 com atendido -1 já está aderente e não movimenta (a
+    comparação é em módulo dos dois lados).
+  - A tela mostra prévia e pede confirmação antes de gerar, avisa se faltar
+    reserva de máscara com movimentação (os campos das máscaras sem
+    movimentação ficam visíveis, mas bloqueados), sugere o nome do arquivo
+    com o PEP da obra e lembra pasta, modelo e cabeçalho repetido no
+    `hub_config.json` ao lado do programa.
 - **PG** — aparece no menu como "Em breve".
 
 A lógica de processamento é a mesma dos programas originais (Tkinter); só a
@@ -26,6 +43,8 @@ sem mexer nas que já funcionam.
 main.py                     janela do HUB (menu lateral + troca de telas)
 hub/tema.py                 cores e estilo (escuro + roxo)
 hub/widgets.py              card, caixa de log e trabalhador em thread
+hub/configuracoes.py        escolhas lembradas (hub_config.json)
+manual/gerar_manual.py      fonte do manual em PDF (HUB-Tecnico-Manual.pdf)
 hub/pagina_wikiloc.py       tela do Wikiloc
 hub/pagina_compactador.py   tela do Compactador
 hub/pagina_materiais.py     tela de Materiais
